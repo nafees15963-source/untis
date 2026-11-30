@@ -55,6 +55,14 @@ export default function StudentApp() {
   const keyRef = useRef(0);
 
   useEffect(() => LS.set('sp_accounts', accounts), [accounts]);
+  // Speicher dauerhaft anfordern, damit die Anmeldung nicht vom Browser gelöscht wird
+  useEffect(() => {
+    try {
+      navigator.storage?.persist?.();
+    } catch {
+      /* ignorieren */
+    }
+  }, []);
   useEffect(() => LS.set('sp_active', activeIdx), [activeIdx]);
   useEffect(() => applyBranding(settings), [settings]);
 
@@ -137,7 +145,9 @@ export default function StudentApp() {
 
   function addAccount(res) {
     setAccounts((list) => {
-      const others = list.filter((a) => a.username.toLowerCase() !== res.username.toLowerCase());
+      const others = list.filter(
+        (a) => !(a.username.toLowerCase() === res.username.toLowerCase() && (a.school_id || null) === (res.school_id || null))
+      );
       const next = [...others, res];
       setActiveIdx(next.length - 1);
       return next;

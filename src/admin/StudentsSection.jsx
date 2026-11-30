@@ -3,10 +3,10 @@ import { useAdmin } from './AdminApp.jsx';
 import { Modal, studentLabel } from './Crud.jsx';
 import { genPassword, makeUsername, timetableName } from '../lib/util.js';
 
-function credText(list) {
+function credText(list, schoolName) {
   const url = window.location.origin;
   return list
-    .map((c) => `${c.first_name} ${c.last_name}${c.class_name ? ` (${c.class_name})` : ''}\nApp: ${url}\nBenutzername: ${c.username}\nPasswort: ${c.password}`)
+    .map((c) => `${c.first_name} ${c.last_name}${c.class_name ? ` (${c.class_name})` : ''}\nApp: ${url}\nSchule: ${schoolName || ''}\nBenutzername: ${c.username}\nPasswort: ${c.password}`)
     .join('\n\n');
 }
 
@@ -27,7 +27,7 @@ function printCreds(list, settings) {
   ${list
     .map(
       (c) => `<div class="c"><small>${esc(settings.school_name)} · ${esc(settings.app_name)}</small><h3>${esc(c.first_name)} ${esc(c.last_name)}</h3>
-  <div class="m">App: ${esc(window.location.origin)}<br>Benutzername: <b>${esc(c.username)}</b><br>Passwort: <b>${esc(c.password)}</b></div></div>`
+  <div class="m">App: ${esc(window.location.origin)}<br>Schule: ${esc(settings.school_name)}<br>Benutzername: <b>${esc(c.username)}</b><br>Passwort: <b>${esc(c.password)}</b></div></div>`
     )
     .join('')}
   <script>window.print()</script></body></html>`);
@@ -35,7 +35,7 @@ function printCreds(list, settings) {
 }
 
 function StudentModal({ initial, onClose, onCreds }) {
-  const { save, remove, notify, fail, db, fullDb } = useAdmin();
+  const { save, remove, notify, fail, db } = useAdmin();
   const isNew = !initial.id;
   const [row, setRow] = useState({ ...initial, _password: isNew ? genPassword() : '' });
   const [autoUser, setAutoUser] = useState(isNew);
@@ -48,7 +48,7 @@ function StudentModal({ initial, onClose, onCreds }) {
 
   async function submit() {
     if (!row.first_name || !row.last_name || !row.username) return fail('Vorname, Nachname und Benutzername sind Pflicht.');
-    if (fullDb.students.some((s) => s.id !== row.id && s.username.toLowerCase() === row.username.toLowerCase()))
+    if (db.students.some((s) => s.id !== row.id && s.username.toLowerCase() === row.username.toLowerCase()))
       return fail('Dieser Benutzername ist bereits vergeben.');
     setBusy(true);
     try {
@@ -165,7 +165,7 @@ function StudentModal({ initial, onClose, onCreds }) {
 }
 
 function ImportModal({ onClose, onCreds }) {
-  const { save, notify, fail, db, fullDb } = useAdmin();
+  const { save, notify, fail, db } = useAdmin();
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const rows = text
@@ -178,7 +178,7 @@ function ImportModal({ onClose, onCreds }) {
   async function run() {
     setBusy(true);
     const creds = [];
-    const taken = new Set((fullDb.students || []).map((s) => s.username.toLowerCase()));
+    const taken = new Set(db.students.map((s) => s.username.toLowerCase()));
     const classMap = Object.fromEntries(db.classes.map((c) => [c.name.toLowerCase(), c.id]));
     try {
       for (const [first_name, last_name, class_name, email] of rows) {
@@ -278,10 +278,10 @@ export default function StudentsSection() {
       {creds && (
         <div className="panel">
           <h2>🔑 Zugangsdaten – jetzt kopieren oder drucken</h2>
-          <div className="cred" style={{ whiteSpace: 'pre-wrap', maxHeight: 320, overflowY: 'auto' }}>{credText(creds)}</div>
+          <div className="cred" style={{ whiteSpace: 'pre-wrap', maxHeight: 320, overflowY: 'auto' }}>{credText(creds, db.school?.name)}</div>
           <div className="toolbar" style={{ marginTop: 12, marginBottom: 0 }}>
-            <button className="btn primary" onClick={() => copy(credText(creds), notify)}>Kopieren</button>
-            <button className="btn" onClick={() => printCreds(creds, db.settings)}>Drucken / PDF</button>
+            <button className="btn primary" onClick={() => copy(credText(creds, db.school?.name), notify)}>Kopieren</button>
+            <button className="btn" onClick={() => printCreds(creds, { ...db.settings, school_name: db.school?.name })}>Drucken / PDF</button>
             <button className="btn ghost" onClick={() => setCreds(null)}>Schließen</button>
           </div>
         </div>
