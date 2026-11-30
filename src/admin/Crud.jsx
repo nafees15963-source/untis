@@ -25,6 +25,28 @@ export function studentLabel(s) {
   return `${s.last_name}, ${s.first_name}${s.class_name ? ` (${s.class_name})` : ''}`;
 }
 
+export function ClassPicker({ value = [], onChange }) {
+  const { db } = useAdmin();
+  const classes = [...(db.classes || [])].sort((a, b) => a.name.localeCompare(b.name, 'de', { numeric: true }));
+  const sel = new Set(value);
+  if (!classes.length) return <div className="muted" style={{ fontSize: 13 }}>Noch keine Klassen angelegt (Menü → Klassen)</div>;
+  return (
+    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+      {classes.map((c) => (
+        <label key={c.id} className="tag" style={{ cursor: 'pointer', fontSize: 14, padding: '5px 10px', background: sel.has(c.id) ? '#ffe2d6' : undefined, color: sel.has(c.id) ? '#a8431c' : undefined }}>
+          <input
+            type="checkbox"
+            style={{ marginRight: 5 }}
+            checked={sel.has(c.id)}
+            onChange={() => onChange(sel.has(c.id) ? value.filter((x) => x !== c.id) : [...value, c.id])}
+          />
+          {c.name}
+        </label>
+      ))}
+    </div>
+  );
+}
+
 export function StudentPicker({ value = [], onChange, emptyMeansAll }) {
   const { db } = useAdmin();
   const [q, setQ] = useState('');
@@ -38,7 +60,7 @@ export function StudentPicker({ value = [], onChange, emptyMeansAll }) {
       <div className="chips">
         {value.length === 0 && (
           <span className="muted" style={{ fontSize: 13 }}>
-            {emptyMeansAll ? 'Keine Auswahl = an alle Schüler' : 'Noch keine Schüler ausgewählt'}
+            {emptyMeansAll ? 'Keine Auswahl (auch keine Klasse) = an alle Schüler der Schule' : 'Keine einzelnen Schüler ausgewählt'}
           </span>
         )}
         {value.map((id) => {
@@ -114,6 +136,9 @@ export function Field({ f, row, setRow }) {
         </select>
       );
       break;
+    case 'classes':
+      input = <ClassPicker value={v || []} onChange={set} />;
+      break;
     case 'students':
       input = <StudentPicker value={v || []} onChange={set} emptyMeansAll={f.emptyMeansAll} />;
       break;
@@ -155,7 +180,7 @@ export function Field({ f, row, setRow }) {
       input = <input className="inp" value={v || ''} onChange={(e) => set(e.target.value)} placeholder={f.placeholder} />;
   }
   return (
-    <div className={f.full || f.type === 'textarea' || f.type === 'students' ? 'full' : ''}>
+    <div className={f.full || f.type === 'textarea' || f.type === 'students' || f.type === 'classes' ? 'full' : ''}>
       {f.type !== 'checkbox' && <label className="fl">{f.label}{f.required ? ' *' : ''}</label>}
       {input}
       {f.help && <div className="help">{f.help}</div>}
@@ -191,7 +216,7 @@ export function EditModal({ config, initial, onClose }) {
     }
   }
   async function del() {
-    if (!window.confirm('Wirklich löschen?')) return;
+    if (!window.confirm(config.beforeDelete ? config.beforeDelete(row) : 'Wirklich löschen?')) return;
     try {
       await remove(config.table, row.id);
       notify('Gelöscht');

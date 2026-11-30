@@ -3,6 +3,12 @@
 Web-App (PWA) für Schüler mit Startseite, Stundenplan, Mitteilungen und Profil sowie einem Admin-Panel unter `/admin`.
 Daten liegen in Supabase.
 
+## Mehrere Schulen
+
+Im Admin-Panel oben links wählst du die Schule. Klassen, Schüler, Lehrer, Fächer, Räume, Zeitraster, Stundenpläne,
+Nachrichten und Termine gehören jeweils zu einer Schule. Stunden, Nachrichten und Termine kannst du ganzen Klassen
+zuweisen. Schüler, die später in die Klasse kommen, bekommen sie automatisch.
+
 ## Aufbau
 
 - `src/app/`: Schüler-App (fürs Handy, Liquid-Glass-Tableiste, Dark Mode)

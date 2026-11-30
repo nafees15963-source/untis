@@ -140,7 +140,7 @@ export default function SubstitutionsSection() {
                       {by(db.rooms, l.room_id)?.short}
                       {ch?.room_id && <> → <b>{by(db.rooms, ch.room_id)?.short}</b></>}
                     </td>
-                    <td className="muted">{l.class_text || `${l.student_ids.length} Schüler`}</td>
+                    <td className="muted">{l.class_text || (l.class_ids || []).map((id) => db.classes.find((c) => c.id === id)?.name).filter(Boolean).join(', ') || `${l.student_ids.length} Schüler`}</td>
                     <td>{typeTag(ch?.type)} {ch?.note && <span className="muted">{ch.note}</span>}</td>
                     <td className="acts">
                       {ch ? (

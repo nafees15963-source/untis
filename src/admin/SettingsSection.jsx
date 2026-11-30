@@ -93,10 +93,11 @@ export default function SettingsSection() {
       <p className="lead">Alles, was oben in der App steht, das App-Icon und die Links.</p>
 
       <div className="panel">
-        <h2>Schule & App</h2>
+        <h2>App (gilt für alle Schulen)</h2>
+        <p className="muted" style={{ marginTop: -4 }}>Den Schulnamen oben in der App änderst du unter „Schulen“.</p>
         <div className="form-grid">
           <div>
-            <label className="fl">Schulname (groß auf der Startseite)</label>
+            <label className="fl">Überschrift auf der Login-Seite</label>
             <input className="inp" value={s.school_name || ''} onChange={(e) => set('school_name', e.target.value)} />
           </div>
           <div>

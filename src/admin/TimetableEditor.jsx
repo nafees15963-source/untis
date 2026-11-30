@@ -35,8 +35,8 @@ function LessonModal({ initial, date, onClose }) {
     }
   }
   async function del() {
-    const n = (row.student_ids || []).length;
-    if (!window.confirm(`Diese Stunde komplett löschen${n > 1 ? ` (für alle ${n} Schüler)` : ''}?`)) return;
+    const n = (row.student_ids || []).length + (row.class_ids || []).length;
+    if (!window.confirm(`Diese Stunde komplett löschen${n > 1 ? ' (für alle zugeordneten Schüler und Klassen)' : ''}?`)) return;
     await remove('lessons', row.id);
     notify('Gelöscht');
     onClose();
@@ -94,7 +94,8 @@ function LessonModal({ initial, date, onClose }) {
       <Field f={{ key: 'link_url', label: 'Link (z. B. itslearning-Kurs)', placeholder: 'https://' }} row={row} setRow={setRow} />
       <Field f={{ key: 'valid_from', label: 'Gültig ab', type: 'date', help: 'Leer = immer' }} row={row} setRow={setRow} />
       <Field f={{ key: 'valid_to', label: 'Gültig bis', type: 'date', help: 'Gleiches Datum wie „ab“ = einmalige Stunde' }} row={row} setRow={setRow} />
-      <Field f={{ key: 'student_ids', label: 'Schüler in dieser Stunde (Kurs)', type: 'students' }} row={row} setRow={setRow} />
+      <Field f={{ key: 'class_ids', label: 'Ganze Klassen in dieser Stunde', type: 'classes' }} row={row} setRow={setRow} />
+      <Field f={{ key: 'student_ids', label: 'Zusätzlich einzelne Schüler (Kurs)', type: 'students' }} row={row} setRow={setRow} />
     </div>
   );
 
@@ -178,11 +179,19 @@ function CopyModal({ target, onClose }) {
 export default function TimetableEditor() {
   const { db, save, notify, fail } = useAdmin();
   const students = [...db.students].sort((a, b) => studentLabel(a).localeCompare(studentLabel(b)));
-  const [sid, setSid] = useState(() => students[0]?.id || '');
+  const classes = [...db.classes].sort((a, b) => a.name.localeCompare(b.name, 'de', { numeric: true }));
+  const [selRaw, setSel] = useState('');
   const [week, setWeek] = useState(() => startOfWeek(new Date()));
   const [edit, setEdit] = useState(null);
   const [copying, setCopying] = useState(false);
-  const student = db.students.find((s) => s.id === sid);
+  const valid = (v) => (v.startsWith('c:') ? classes.some((c) => 'c:' + c.id === v) : students.some((x) => 's:' + x.id === v));
+  const sel = selRaw && valid(selRaw) ? selRaw : classes[0] ? 'c:' + classes[0].id : students[0] ? 's:' + students[0].id : '';
+  const isClass = sel.startsWith('c:');
+  const selId = sel.slice(2);
+  const sid = isClass ? null : selId;
+  const klass = isClass ? classes.find((c) => c.id === selId) : null;
+  const student = !isClass ? db.students.find((x) => x.id === selId) : null;
+  const target = klass || student;
   const periods = [...db.periods].sort((a, b) => a.sort - b.sort);
   const dayStart = periods.length ? Math.min(...periods.map((p) => toMin(p.start_time))) : 480;
   const dayEnd = periods.length ? Math.max(...periods.map((p) => toMin(p.end_time))) : 960;
@@ -190,12 +199,29 @@ export default function TimetableEditor() {
   const days = Array.from({ length: 5 }, (_, i) => addDays(week, i));
   const todayStr = ymd(new Date());
 
-  const lessons = useMemo(() => db.lessons.filter((l) => l.student_ids.includes(sid)), [db.lessons, sid]);
+  const lessons = useMemo(
+    () =>
+      db.lessons.filter((l) =>
+        isClass
+          ? (l.class_ids || []).includes(selId)
+          : l.student_ids.includes(selId) || (student?.class_id && (l.class_ids || []).includes(student.class_id))
+      ),
+    [db.lessons, isClass, selId, student]
+  );
+  const newIds = isClass ? { class_ids: [selId], student_ids: [] } : { student_ids: [selId], class_ids: [] };
 
   async function clearPlan() {
-    if (!window.confirm(`${student.first_name} ${student.last_name} aus allen ${lessons.length} Stunden entfernen?`)) return;
+    const own = isClass ? lessons : lessons.filter((l) => l.student_ids.includes(selId));
+    const name = isClass ? `Klasse ${klass.name}` : `${student.first_name} ${student.last_name}`;
+    if (!window.confirm(`${name} aus ${own.length} Stunden entfernen?`)) return;
     try {
-      for (const l of lessons) await save('lessons', { id: l.id, student_ids: l.student_ids.filter((x) => x !== sid) });
+      for (const l of own)
+        await save(
+          'lessons',
+          isClass
+            ? { id: l.id, class_ids: (l.class_ids || []).filter((x) => x !== selId) }
+            : { id: l.id, student_ids: l.student_ids.filter((x) => x !== selId) }
+        );
       notify('Stundenplan geleert');
     } catch (e) {
       fail(e.message);
@@ -204,33 +230,41 @@ export default function TimetableEditor() {
 
   return (
     <div>
-      <h1>Stundenpläne</h1>
+      <h1>Stundenpläne <span className="muted" style={{ fontSize: 16, fontWeight: 400 }}>· {db.school?.name}</span></h1>
       <p className="lead">
-        Schüler wählen, auf ein freies Feld klicken = neue Stunde. Auf eine Stunde klicken = Entfall/Vertretung für diesen
-        Tag oder die Stunde dauerhaft ändern. Eine Stunde kann mehreren Schülern gehören (Kurs).
+        Klasse oder Schüler wählen. Freies Feld anklicken = neue Stunde. Stunde anklicken = Entfall/Vertretung/Prüfung für
+        diesen Tag oder dauerhaft ändern. Stunden einer Klasse bekommen alle Schüler der Klasse automatisch.
       </p>
       <div className="panel">
         <div className="toolbar">
-          <select className="sel" style={{ maxWidth: 320 }} value={sid} onChange={(e) => setSid(e.target.value)}>
-            {students.length === 0 && <option value="">Erst Schüler anlegen</option>}
-            {students.map((s) => (
-              <option key={s.id} value={s.id}>{studentLabel(s)}</option>
-            ))}
+          <select className="sel" style={{ maxWidth: 340 }} value={sel} onChange={(e) => setSel(e.target.value)}>
+            {!classes.length && !students.length && <option value="">Erst Klassen oder Schüler anlegen</option>}
+            {classes.length > 0 && (
+              <optgroup label="Klassen">
+                {classes.map((c) => <option key={c.id} value={'c:' + c.id}>Klasse {c.name}</option>)}
+              </optgroup>
+            )}
+            {students.length > 0 && (
+              <optgroup label="Schüler">
+                {students.map((x) => <option key={x.id} value={'s:' + x.id}>{studentLabel(x)}</option>)}
+              </optgroup>
+            )}
           </select>
           {student && <span className="muted">Im Plan: <b>{timetableName(student)}</b> · {lessons.length} Stunden</span>}
+          {klass && <span className="muted">{db.students.filter((x) => x.class_id === klass.id).length} Schüler · {lessons.length} Stunden</span>}
           <div className="grow" />
           <button className="btn" onClick={() => setWeek(addDays(week, -7))}>‹</button>
           <button className="btn" onClick={() => setWeek(startOfWeek(new Date()))}>KW {isoWeek(week)} · Heute</button>
           <button className="btn" onClick={() => setWeek(addDays(week, 7))}>›</button>
         </div>
-        {student && (
+        {target && (
           <div className="toolbar">
-            <button className="btn primary" onClick={() => setEdit({ row: { weekday: 1, student_ids: [sid] }, date: null })}>+ Stunde anlegen</button>
-            <button className="btn" onClick={() => setCopying(true)}>Plan von anderem Schüler übernehmen</button>
+            <button className="btn primary" onClick={() => setEdit({ row: { weekday: 1, ...newIds }, date: null })}>+ Stunde anlegen</button>
+            {student && <button className="btn" onClick={() => setCopying(true)}>Plan von anderem Schüler übernehmen</button>}
             {lessons.length > 0 && <button className="btn danger" onClick={clearPlan}>Plan leeren</button>}
           </div>
         )}
-        {student && (
+        {target && (
           <div style={{ overflowX: 'auto' }}>
             <div className="te-grid">
               <div className="hd">KW {isoWeek(week)}</div>
@@ -261,7 +295,7 @@ export default function TimetableEditor() {
                         title="Neue Stunde"
                         style={{ top: y(toMin(p.start_time)), height: (toMin(p.end_time) - toMin(p.start_time)) * PX }}
                         onClick={() =>
-                          setEdit({ row: { weekday: wd, start_time: p.start_time, end_time: p.end_time, student_ids: [sid] }, date: null })
+                          setEdit({ row: { weekday: wd, start_time: p.start_time, end_time: p.end_time, ...newIds }, date: null })
                         }
                       />
                     ))}
@@ -279,6 +313,9 @@ export default function TimetableEditor() {
                         >
                           <span className="bar" style={{ background: sub?.color || '#999' }} />
                           <b>{sub?.short || l.title}</b> {t?.short} · {r?.short}
+                          {(l.class_ids || []).length > 0 && (
+                            <div className="muted">Kl. {(l.class_ids || []).map((id) => db.classes.find((c) => c.id === id)?.name).join(', ')}</div>
+                          )}
                           {l.student_ids.length > 1 && <div className="muted">{l.student_ids.length} Schüler</div>}
                           {ch?.note && <div className="muted">{ch.note}</div>}
                         </button>

@@ -35,7 +35,7 @@ function printCreds(list, settings) {
 }
 
 function StudentModal({ initial, onClose, onCreds }) {
-  const { save, remove, notify, fail, db } = useAdmin();
+  const { save, remove, notify, fail, db, fullDb } = useAdmin();
   const isNew = !initial.id;
   const [row, setRow] = useState({ ...initial, _password: isNew ? genPassword() : '' });
   const [autoUser, setAutoUser] = useState(isNew);
@@ -48,13 +48,13 @@ function StudentModal({ initial, onClose, onCreds }) {
 
   async function submit() {
     if (!row.first_name || !row.last_name || !row.username) return fail('Vorname, Nachname und Benutzername sind Pflicht.');
-    if (db.students.some((s) => s.id !== row.id && s.username.toLowerCase() === row.username.toLowerCase()))
+    if (fullDb.students.some((s) => s.id !== row.id && s.username.toLowerCase() === row.username.toLowerCase()))
       return fail('Dieser Benutzername ist bereits vergeben.');
     setBusy(true);
     try {
       const saved = await save('students', row);
       notify('Gespeichert');
-      if (row._password) onCreds([{ ...saved, password: row._password }]);
+      if (row._password) onCreds([{ ...saved, class_name: db.classes.find((c) => c.id === saved.class_id)?.name, password: row._password }]);
       onClose();
     } catch (e) {
       fail(e.message);
@@ -111,7 +111,31 @@ function StudentModal({ initial, onClose, onCreds }) {
         </div>
         <div>
           <label className="fl">Klasse</label>
-          <input className="inp" value={row.class_name || ''} onChange={(e) => set('class_name', e.target.value)} placeholder="z. B. 11EB1" />
+          <div style={{ display: 'flex', gap: 6 }}>
+            <select className="sel" value={row.class_id || ''} onChange={(e) => set('class_id', e.target.value || null)}>
+              <option value="">— keine Klasse —</option>
+              {[...db.classes].sort((a, b) => a.name.localeCompare(b.name, 'de', { numeric: true })).map((c) => (
+                <option key={c.id} value={c.id}>{c.name}</option>
+              ))}
+            </select>
+            <button
+              type="button"
+              className="btn"
+              title="Neue Klasse"
+              onClick={async () => {
+                const name = window.prompt('Name der neuen Klasse (z. B. 7a):');
+                if (!name) return;
+                try {
+                  const c = await save('classes', { name: name.trim() });
+                  set('class_id', c.id);
+                } catch (e) {
+                  fail(e.message);
+                }
+              }}
+            >
+              +
+            </button>
+          </div>
         </div>
         <div>
           <label className="fl">E-Mail</label>
@@ -141,7 +165,7 @@ function StudentModal({ initial, onClose, onCreds }) {
 }
 
 function ImportModal({ onClose, onCreds }) {
-  const { save, notify, fail, db } = useAdmin();
+  const { save, notify, fail, db, fullDb } = useAdmin();
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const rows = text
@@ -154,16 +178,25 @@ function ImportModal({ onClose, onCreds }) {
   async function run() {
     setBusy(true);
     const creds = [];
-    const taken = new Set(db.students.map((s) => s.username.toLowerCase()));
+    const taken = new Set((fullDb.students || []).map((s) => s.username.toLowerCase()));
+    const classMap = Object.fromEntries(db.classes.map((c) => [c.name.toLowerCase(), c.id]));
     try {
       for (const [first_name, last_name, class_name, email] of rows) {
+        let class_id = null;
+        if (class_name) {
+          class_id = classMap[class_name.toLowerCase()];
+          if (!class_id) {
+            const c = await save('classes', { name: class_name });
+            class_id = classMap[class_name.toLowerCase()] = c.id;
+          }
+        }
         let username = makeUsername(first_name, last_name);
         let n = 2;
         while (taken.has(username.toLowerCase())) username = makeUsername(first_name, last_name) + n++;
         taken.add(username.toLowerCase());
         const password = genPassword();
-        const saved = await save('students', { first_name, last_name, class_name: class_name || null, email: email || null, username, _password: password });
-        creds.push({ ...saved, password });
+        const saved = await save('students', { first_name, last_name, class_id, email: email || null, username, _password: password });
+        creds.push({ ...saved, class_name, password });
       }
       notify(`${creds.length} Schüler angelegt`);
       onCreds(creds);
@@ -189,7 +222,7 @@ function ImportModal({ onClose, onCreds }) {
       }
     >
       <p className="muted" style={{ marginTop: 0 }}>
-        Eine Zeile pro Schüler: <code>Vorname;Nachname;Klasse;E-Mail</code> (Klasse und E-Mail optional). Du kannst auch
+        Eine Zeile pro Schüler: <code>Vorname;Nachname;Klasse;E-Mail</code> (Klasse und E-Mail optional). Fehlende Klassen werden automatisch angelegt. Du kannst auch
         direkt aus Excel kopieren. Benutzernamen und Passwörter werden automatisch erzeugt.
       </p>
       <textarea className="ta" style={{ minHeight: 200 }} value={text} onChange={(e) => setText(e.target.value)} placeholder={'Nafees;Ahmed;11EB1\nMax;Mustermann;11EB2'} />
@@ -204,7 +237,7 @@ export default function StudentsSection() {
   const [creds, setCreds] = useState(null);
   const [q, setQ] = useState('');
   const [cls, setCls] = useState('');
-  const classes = Array.from(new Set(db.students.map((s) => s.class_name).filter(Boolean))).sort();
+  const classes = db.classes.map((c) => c.name).sort((a, b) => a.localeCompare(b, 'de', { numeric: true }));
   const list = useMemo(
     () =>
       [...db.students]
@@ -237,7 +270,7 @@ export default function StudentsSection() {
 
   return (
     <div>
-      <h1>Schüler & Zugänge</h1>
+      <h1>Schüler & Zugänge <span className="muted" style={{ fontSize: 16, fontWeight: 400 }}>· {db.school?.name}</span></h1>
       <p className="lead">
         Schüler anlegen, Benutzername + Passwort erzeugen und weitergeben. Passwörter werden verschlüsselt gespeichert und
         nur direkt nach dem Erzeugen angezeigt.
@@ -279,7 +312,7 @@ export default function StudentsSection() {
                   <td><code>{s.username}</code></td>
                   <td>{timetableName(s)}</td>
                   <td>{s.class_name}</td>
-                  <td>{db.lessons.filter((l) => l.student_ids.includes(s.id)).length}</td>
+                  <td>{db.lessons.filter((l) => l.student_ids.includes(s.id) || (s.class_id && (l.class_ids || []).includes(s.class_id))).length}</td>
                   <td>{s.active ? <span className="tag green">aktiv</span> : <span className="tag red">gesperrt</span>}</td>
                   <td className="acts">
                     <button className="btn sm" onClick={() => resetPw(s)}>Neues Passwort</button>

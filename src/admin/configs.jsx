@@ -11,17 +11,33 @@ export const roomOpts = (db) =>
 export const studentOpts = (db) =>
   [...db.students].sort((a, b) => studentLabel(a).localeCompare(studentLabel(b))).map((s) => ({ value: s.id, label: studentLabel(s) }));
 
-const recipients = (r, db) =>
-  !r.student_ids || r.student_ids.length === 0 ? (
-    <span className="tag blue">Alle Schüler</span>
-  ) : r.student_ids.length > 3 ? (
-    <span className="tag">{r.student_ids.length} Schüler</span>
-  ) : (
-    r.student_ids.map((id) => {
-      const s = byId(db.students, id);
-      return <span key={id} className="tag">{s ? `${s.first_name} ${s.last_name}` : '?'}</span>;
-    })
+export const recipients = (r, db) => {
+  const cls = (r.class_ids || []).map((id) => (
+    <span key={id} className="tag yellow">Klasse {byId(db.classes, id)?.name || '?'}</span>
+  ));
+  const st = r.student_ids || [];
+  if (!cls.length && !st.length) return <span className="tag blue">Alle Schüler</span>;
+  return (
+    <>
+      {cls}
+      {st.length > 3 ? (
+        <span className="tag">{st.length} Schüler</span>
+      ) : (
+        st.map((id) => {
+          const s = byId(db.students, id);
+          return <span key={id} className="tag">{s ? `${s.first_name} ${s.last_name}` : '?'}</span>;
+        })
+      )}
+    </>
   );
+};
+
+export const DEFAULT_PERIODS = [
+  ['1', '07:55', '08:40'], ['2', '08:45', '09:30'], ['3', '09:50', '10:35'], ['4', '10:35', '11:20'],
+  ['5', '11:40', '12:25'], ['6', '12:30', '13:15'], ['Mittag', '13:15', '14:00'], ['7', '14:05', '14:50'],
+  ['8', '14:50', '15:35'], ['10.', '15:35', '16:00'], ['11.', '16:00', '17:00'], ['12.', '17:00', '18:00'],
+  ['13.', '18:00', '19:00'], ['14.', '19:00', '20:00'], ['15.', '20:00', '21:00'], ['16.', '21:00', '22:00'],
+];
 
 const STATUS = {
   open: <span className="tag yellow">offen</span>,
@@ -30,11 +46,60 @@ const STATUS = {
 };
 
 export const CRUD_CONFIGS = {
+  schools: {
+    table: 'schools', title: 'Schulen', singular: 'Schule',
+    lead: 'Jede Schule hat eigene Klassen, Schüler, Lehrer, Fächer, Räume, Zeitraster, Stundenpläne und Nachrichten. Oben links wählst du, welche Schule du gerade bearbeitest.',
+    sort: (a, b) => a.name.localeCompare(b.name),
+    defaults: () => ({ data: {} }),
+    columns: [
+      { label: 'Name (oben in der App)', render: (r) => <b>{r.name}</b> },
+      { label: 'Klassen', render: (r, db) => (db.fullClasses || []).filter((c) => c.school_id === r.id).length },
+      { label: 'Schüler', render: (r, db) => (db.fullStudents || []).filter((c) => c.school_id === r.id).length },
+    ],
+    rowActions: (r, { school, setSchoolId, go, notify }) =>
+      school?.id === r.id ? (
+        <span className="tag green" style={{ marginRight: 8 }}>ausgewählt</span>
+      ) : (
+        <button className="btn sm" style={{ marginRight: 6 }} onClick={() => { setSchoolId(r.id); notify(`Schule „${r.name}“ ausgewählt`); go('dash'); }}>
+          Auswählen
+        </button>
+      ),
+    beforeDelete: (r) => `Schule „${r.name}“ mit ALLEN Klassen, Schülern, Stundenplänen und Nachrichten endgültig löschen?`,
+    fields: [{ key: 'name', label: 'Schulname', required: true, full: true }],
+  },
+  classes: {
+    table: 'classes', title: 'Klassen', singular: 'Klasse',
+    lead: 'Klassen der gewählten Schule. Stunden, Nachrichten und Termine kannst du ganzen Klassen zuweisen – neue Schüler der Klasse bekommen sie automatisch.',
+    sort: (a, b) => a.name.localeCompare(b.name, 'de', { numeric: true }),
+    search: (r) => r.name,
+    columns: [
+      { label: 'Klasse', render: (r) => <b>{r.name}</b> },
+      { label: 'Schüler', render: (r, db) => db.students.filter((s) => s.class_id === r.id).length },
+      { label: 'Stunden', render: (r, db) => db.lessons.filter((l) => (l.class_ids || []).includes(r.id)).length },
+    ],
+    fields: [{ key: 'name', label: 'Name', required: true, placeholder: 'z. B. 11EB1' }],
+  },
   periods: {
     table: 'periods', title: 'Zeitraster', singular: 'Stunde',
     lead: 'Die Zeilen links im Stundenplan. Bezeichnung z. B. „1“, „Mittag“ oder „10.“.',
     sort: (a, b) => a.sort - b.sort || a.start_time.localeCompare(b.start_time),
     defaults: (db) => ({ sort: (db.periods.length ? Math.max(...db.periods.map((p) => p.sort)) : 0) + 1 }),
+    extraTools: ({ db, save, notify, fail }) =>
+      db.periods.length === 0 ? (
+        <button
+          className="btn"
+          onClick={async () => {
+            try {
+              for (const [i, [label, s, e]] of DEFAULT_PERIODS.entries()) await save('periods', { sort: i + 1, label, start_time: s, end_time: e });
+              notify('Standard-Zeitraster eingefügt');
+            } catch (err) {
+              fail(err.message);
+            }
+          }}
+        >
+          Standard-Zeitraster einfügen
+        </button>
+      ) : null,
     columns: [
       { label: 'Nr.', render: (r) => r.sort },
       { label: 'Bezeichnung', render: (r) => <b>{r.label}</b> },
@@ -103,7 +168,7 @@ export const CRUD_CONFIGS = {
     defaults: () => {
       const t = new Date();
       const d = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
-      return { date_from: d, date_to: d, student_ids: [], sort: 0 };
+      return { date_from: d, date_to: d, student_ids: [], class_ids: [], sort: 0 };
     },
     columns: [
       { label: 'Zeitraum', render: (r) => (r.date_from || r.date_to ? `${fmtDate(r.date_from) || '…'} – ${fmtDate(r.date_to) || '…'}` : <span className="tag">immer</span>) },
@@ -117,7 +182,8 @@ export const CRUD_CONFIGS = {
       { key: 'body', label: 'Text', type: 'textarea', required: true, placeholder: 'es werden vertreten: BrK, Koc, Dau …' },
       { key: 'date_from', label: 'Anzeigen ab', type: 'date', help: 'Leer = sofort' },
       { key: 'date_to', label: 'Anzeigen bis', type: 'date', help: 'Leer = unbegrenzt' },
-      { key: 'student_ids', label: 'Empfänger', type: 'students', emptyMeansAll: true },
+      { key: 'class_ids', label: 'An ganze Klassen', type: 'classes' },
+      { key: 'student_ids', label: 'An einzelne Schüler', type: 'students', emptyMeansAll: true },
     ],
   },
   messages: {
@@ -126,7 +192,7 @@ export const CRUD_CONFIGS = {
     wide: true,
     sort: (a, b) => b.sent_at.localeCompare(a.sent_at),
     search: (r) => `${r.subject} ${r.body} ${r.sender_name || ''}`,
-    defaults: () => ({ sent_at: new Date().toISOString(), student_ids: [] }),
+    defaults: () => ({ sent_at: new Date().toISOString(), student_ids: [], class_ids: [] }),
     columns: [
       { label: 'Datum', render: (r) => fmtDate(r.sent_at.slice(0, 10)) },
       { label: 'Von', render: (r, db) => r.sender_name || byId(db.teachers, r.sender_teacher_id)?.short || '—' },
@@ -139,7 +205,8 @@ export const CRUD_CONFIGS = {
       { key: 'subject', label: 'Betreff', required: true, full: true },
       { key: 'body', label: 'Nachricht', type: 'textarea', required: true },
       { key: 'sent_at', label: 'Datum', type: 'datetime' },
-      { key: 'student_ids', label: 'Empfänger', type: 'students', emptyMeansAll: true },
+      { key: 'class_ids', label: 'An ganze Klassen', type: 'classes' },
+      { key: 'student_ids', label: 'An einzelne Schüler', type: 'students', emptyMeansAll: true },
     ],
   },
   exams: {
@@ -148,7 +215,7 @@ export const CRUD_CONFIGS = {
     wide: true,
     sort: (a, b) => a.date.localeCompare(b.date),
     search: (r, db) => `${r.title} ${r.class_text || ''} ${byId(db.subjects, r.subject_id)?.short || ''}`,
-    defaults: () => ({ student_ids: [] }),
+    defaults: () => ({ student_ids: [], class_ids: [] }),
     columns: [
       { label: 'Datum', render: (r) => fmtDate(r.date) },
       { label: 'Fach', render: (r, db) => byId(db.subjects, r.subject_id)?.short || '—' },
@@ -165,7 +232,8 @@ export const CRUD_CONFIGS = {
       { key: 'end_time', label: 'Ende', type: 'time' },
       { key: 'room_id', label: 'Raum', type: 'select', options: roomOpts },
       { key: 'note', label: 'Notiz' },
-      { key: 'student_ids', label: 'Für Schüler', type: 'students', emptyMeansAll: true },
+      { key: 'class_ids', label: 'Für ganze Klassen', type: 'classes' },
+      { key: 'student_ids', label: 'Für einzelne Schüler', type: 'students', emptyMeansAll: true },
     ],
   },
   absences: {

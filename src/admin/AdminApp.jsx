@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import './admin.css';
 import { rpc } from '../lib/api.js';
 import { applyBranding } from '../lib/branding.js';
@@ -13,9 +13,15 @@ import { CRUD_CONFIGS } from './configs.jsx';
 const Ctx = createContext(null);
 export const useAdmin = () => useContext(Ctx);
 
+// Tabellen, die zu einer Schule gehören (werden nach gewählter Schule gefiltert)
+export const SCHOOL_TABLES = ['classes', 'students', 'teachers', 'subjects', 'rooms', 'periods', 'lessons', 'announcements',
+  'messages', 'exams', 'office_hours', 'calendar_events'];
+
 const NAV = [
   { sec: 'Allgemein' },
   { id: 'dash', label: 'Übersicht', icon: '◎' },
+  { id: 'schools', label: 'Schulen', icon: '🏫', count: 'schools', global: true },
+  { id: 'classes', label: 'Klassen', icon: '▣', count: 'classes' },
   { id: 'students', label: 'Schüler & Zugänge', icon: '👤', count: 'students' },
   { sec: 'Unterricht' },
   { id: 'timetable', label: 'Stundenpläne', icon: '▦', count: 'lessons' },
@@ -86,6 +92,21 @@ export default function AdminApp() {
   const [db, setDb] = useState(null);
   const [section, setSection] = useState(() => (window.location.hash || '#dash').slice(1));
   const [navOpen, setNavOpen] = useState(false);
+  const [schoolId, setSchoolIdRaw] = useState(() => {
+    try {
+      return localStorage.getItem('sp_admin_school') || '';
+    } catch {
+      return '';
+    }
+  });
+  const setSchoolId = (id) => {
+    setSchoolIdRaw(id);
+    try {
+      localStorage.setItem('sp_admin_school', id);
+    } catch {
+      /* ignorieren */
+    }
+  };
   const [toast, setToast] = useState(null);
 
   const logout = useCallback(() => {
@@ -131,8 +152,31 @@ export default function AdminApp() {
     return () => clearTimeout(t);
   }, [toast]);
 
+  const school = db ? db.schools.find((x) => x.id === schoolId) || db.schools[0] || null : null;
+  const sid = school?.id || null;
+
+  // Gefilterte Sicht: nur Daten der gewählten Schule
+  const sdb = useMemo(() => {
+    if (!db) return null;
+    const out = { ...db };
+    SCHOOL_TABLES.forEach((t) => (out[t] = (db[t] || []).filter((r) => r.school_id === sid)));
+    const cls = Object.fromEntries(out.classes.map((c) => [c.id, c.name]));
+    out.students = out.students.map((st) => ({ ...st, class_name: cls[st.class_id] || null }));
+    const lessonIds = new Set(out.lessons.map((l) => l.id));
+    out.lesson_changes = (db.lesson_changes || []).filter((c) => lessonIds.has(c.lesson_id));
+    const studentIds = new Set(out.students.map((x) => x.id));
+    out.absences = (db.absences || []).filter((a) => studentIds.has(a.student_id));
+    out.school = school;
+    out.fullClasses = db.classes;
+    out.fullStudents = db.students;
+    return out;
+  }, [db, sid, school]);
+
   const save = useCallback(
     async (table, row) => {
+      if (SCHOOL_TABLES.includes(table) && !row.id && !row.school_id) row = { ...row, school_id: sid };
+      const { class_name, ...clean } = row;
+      if (table === 'students') row = clean;
       const saved = await rpc('admin_upsert', { p_token: token, p_table: table, p_row: row });
       setDb((d) => {
         const list = d[table] || [];
@@ -141,12 +185,17 @@ export default function AdminApp() {
       });
       return saved;
     },
-    [token]
+    [token, sid]
   );
 
   const remove = useCallback(
     async (table, id) => {
       await rpc('admin_delete', { p_token: token, p_table: table, p_id: id });
+      if (table === 'schools' || table === 'classes') {
+        const d = await rpc('admin_all', { p_token: token });
+        setDb(d);
+        return;
+      }
       setDb((d) => {
         const next = { ...d, [table]: d[table].filter((x) => x.id !== id) };
         if (table === 'lessons') next.lesson_changes = d.lesson_changes.filter((c) => c.lesson_id !== id);
@@ -183,7 +232,7 @@ export default function AdminApp() {
   if (!db) return <div className="login-wrap muted">Lade Daten …</div>;
 
   const ctx = {
-    db, token, save, remove, saveSettings, reload: load,
+    db: sdb, fullDb: db, school, setSchoolId, token, save, remove, saveSettings, reload: load,
     notify: (msg) => setToast({ ok: msg }),
     fail: (msg) => setToast({ err: msg }),
     go: setSection,
@@ -195,6 +244,7 @@ export default function AdminApp() {
   else if (section === 'timetable') content = <TimetableEditor />;
   else if (section === 'subs') content = <SubstitutionsSection />;
   else if (section === 'settings') content = <SettingsSection />;
+  else if (!school && section !== 'schools') content = <CrudSection key="schools" config={CRUD_CONFIGS.schools} />;
   else if (CRUD_CONFIGS[section]) content = <CrudSection key={section} config={CRUD_CONFIGS[section]} />;
   else content = <Dashboard />;
 
@@ -212,8 +262,22 @@ export default function AdminApp() {
             {s.logo ? <img src={s.logo} alt="" /> : <div className="ph">▦</div>}
             <div>
               {s.app_name || 'Stundenplan'}
-              <small>{s.school_name}</small>
+              <small>{school?.name}</small>
             </div>
+          </div>
+          <div style={{ padding: '0 18px 6px' }}>
+            <label style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '.8px', color: '#7c8998' }}>Schule</label>
+            <select
+              className="sel"
+              style={{ marginTop: 4, background: '#2b3442', color: '#fff', borderColor: '#3a4556' }}
+              value={sid || ''}
+              onChange={(e) => (e.target.value === '__new' ? setSection('schools') : setSchoolId(e.target.value))}
+            >
+              {db.schools.map((x) => (
+                <option key={x.id} value={x.id}>{x.name}</option>
+              ))}
+              <option value="__new">+ Schule hinzufügen …</option>
+            </select>
           </div>
           <nav className="adm-nav">
             {NAV.map((n, i) =>
@@ -230,7 +294,7 @@ export default function AdminApp() {
                 >
                   <span style={{ width: 18, textAlign: 'center' }}>{n.icon}</span>
                   {n.label}
-                  {n.count && <span className="cnt">{(db[n.count] || []).length}</span>}
+                  {n.count && <span className="cnt">{((n.global ? db : sdb)[n.count] || []).length}</span>}
                 </button>
               )
             )}
