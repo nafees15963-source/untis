@@ -9,8 +9,8 @@ import {
   ymd, nowMin, timetableName, inRange, parseYmd,
 } from '../lib/util.js';
 
-const PX = 1.62; // Pixel pro Minute
-const PAD = 18;
+const PX = 1.46; // Pixel pro Minute (wie Original)
+const PAD = 16;
 
 function lsGet(k, d) {
   try {

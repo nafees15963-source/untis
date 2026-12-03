@@ -600,3 +600,23 @@ a { color: inherit; }
 /* Jede Seite ist eine eigene Ebene: Kopfzeilen der Startseite liegen nie über Unterseiten */
 .page { isolation: isolate; }
 .slide-in { z-index: 30; }
+
+/* ---------- Kompakter wie Original ---------- */
+.lesson { font-size: 13.5px; line-height: 1.14; padding: 6px 3px 5px 13px; border-radius: 4px; }
+.lesson .stripe { left: 5px; top: 6px; bottom: 6px; width: 3.5px; }
+.lesson .ln.sub { font-weight: 600; }
+.lesson .corner { right: 4px; bottom: 4px; }
+.lesson .ibadge { width: 15px; height: 15px; font-size: 11px; }
+.lesson-strip { font-size: 14px; }
+.tt-times, .tt-days .kw { width: 47px; }
+.tt-line, .now-line { left: 47px; }
+.now-label { width: 47px; }
+.tt-time .t { font-size: 12px; }
+.tt-time .lbl { font-size: 17px; }
+.tt-time .lbl.word { font-size: 14.5px; }
+.tt-days .kw .k { font-size: 12px; }
+.tt-days .kw .m { font-size: 17px; }
+.tt-days .day .n { font-size: 13px; }
+.tt-days .day .d { font-size: 17px; }
+.tt-days { padding-bottom: 6px; }
+.tt-name { font-size: 19px; }
