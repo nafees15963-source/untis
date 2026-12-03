@@ -43,12 +43,33 @@ export default function StartPage() {
   const nm = nowMin(now);
   // Wie im Original: aktuelle + nächste Stunde, restliche Stunden des Tages als Farbpillen
   const remaining = lessonsToday.filter((l) => l.e > nm);
-  const shown = remaining.slice(0, 2);
-  const restToday = remaining.slice(2);
 
-  let next = addDays(today, 1);
-  const tomorrowIsSchoolDay = !isWeekend(next);
-  const lessonsTomorrow = data && tomorrowIsSchoolDay ? lessonsForDate(data, next) : [];
+  // Nächster Schultag mit Stunden (für "Morgen" bzw. Wochentag)
+  let nextDay = null;
+  let nextLessons = [];
+  if (data) {
+    for (let i = 1; i <= 10; i++) {
+      const d = addDays(today, i);
+      if (isWeekend(d)) continue;
+      const ls = lessonsForDate(data, d);
+      if (ls.length) {
+        nextDay = d;
+        nextLessons = ls;
+        break;
+      }
+    }
+  }
+  const tomorrow = addDays(today, 1);
+  const nextIsTomorrow = nextDay && ymd(nextDay) === ymd(tomorrow);
+  const nextLabel = nextDay ? (nextIsTomorrow ? 'Morgen' : WEEKDAYS[nextDay.getDay()]) : 'Morgen';
+
+  // Schule heute vorbei → nächsten Schultag zeigen (wie im Original: "Morgen | Mein Stundenplan")
+  const afterSchool = remaining.length === 0 && nextLessons.length > 0;
+  const headLabel = afterSchool ? nextLabel : 'Heute';
+  const list = afterSchool ? nextLessons : remaining;
+  const shown = list.slice(0, 2);
+  const rest = list.slice(2);
+  const lessonsTomorrow = nextIsTomorrow ? nextLessons : [];
 
   const links = settings.start_links || [];
 
@@ -86,7 +107,7 @@ export default function StartPage() {
         </div>
         <div className="right">
           <div className="head">
-            Heute<span className="bar">|</span>Mein Stundenplan
+            {headLabel}<span className="bar">|</span>Mein Stundenplan
           </div>
           {shown.length ? (
             shown.map((l) => (
@@ -108,12 +129,16 @@ export default function StartPage() {
           ) : (
             <div className="none">{lessonsToday.length ? 'Keine weiteren Stunden' : 'Keine Stunden'}</div>
           )}
-          {restToday.length > 0 ? (
-            <Pills list={restToday} />
-          ) : (
+          {rest.length > 0 ? (
+            <Pills list={rest} />
+          ) : afterSchool ? null : (
             <>
-              <div className="tomorrow">Morgen</div>
-              {lessonsTomorrow.length ? <Pills list={lessonsTomorrow} /> : <div className="none">Keine Stunden</div>}
+              <div className="tomorrow">{nextLabel}</div>
+              {(nextIsTomorrow ? lessonsTomorrow : nextLessons).length ? (
+                <Pills list={nextIsTomorrow ? lessonsTomorrow : nextLessons} />
+              ) : (
+                <div className="none">Keine Stunden</div>
+              )}
             </>
           )}
         </div>
@@ -163,7 +188,7 @@ function Pills({ list }) {
           style={{ background: l.change?.type === 'cancel' ? '#d4d6da' : l.subject?.color || '#999' }}
         />
       ))}
-      <span className="more">+{list.length} Stunden</span>
+      <span className="more">+{list.length} {list.length === 1 ? 'Stunde' : 'Stunden'}</span>
     </div>
   );
 }

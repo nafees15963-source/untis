@@ -4,10 +4,11 @@ import { BackButton, TopBar, Row, Skeleton, RichText } from './ui.jsx';
 import {
   IconFilter, IconSearch, IconExam, IconSprechstunden, IconAbwesenheit, IconBook, IconHeadset, IconAppWindow,
   IconPortrait, IconDoc, IconLock, IconOpenSource, IconEye, IconEyeOff, IconClearFilled,
+  IconClock, IconCheckCircle, IconXCircle, IconInfo, IconChevronRight, IconCheck,
 } from './icons.jsx';
 import { rpc } from '../lib/api.js';
 import {
-  fmtDate, fmtDateLong, hhmm, WEEKDAYS, ymd, MONTHS, parseYmd, initials, fmtShortDay,
+  fmtDate, fmtDateLong, hhmm, WEEKDAYS, ymd, MONTHS, MONTHS_SHORT, parseYmd, initials, fmtShortDay,
 } from '../lib/util.js';
 
 function Page({ children, white, className = '' }) {
@@ -157,43 +158,122 @@ function OfficeHoursPage() {
   );
 }
 
-/* ---------- Meine Abwesenheiten ---------- */
+/* ---------- Meine Abwesenheiten (wie Original: Karten, Filter-Seite) ---------- */
 const STATUS = { excused: 'entschuldigt', unexcused: 'nicht entschuldigt', open: 'offen' };
+const RANGES = [
+  ['year', 'Aktuelles Schuljahr'],
+  ['4w', 'Letzte 4 Wochen'],
+  ['all', 'Alle'],
+];
+function schoolYear(settings) {
+  const now = new Date();
+  const y = now.getMonth() >= 7 ? now.getFullYear() : now.getFullYear() - 1;
+  return {
+    from: settings.school_year_start || `${y}-08-17`,
+    to: settings.school_year_end || `${y + 1}-07-02`,
+  };
+}
+const shortDate = (s) => {
+  const d = parseYmd(s);
+  return `${d.getDate()}. ${MONTHS_SHORT[d.getMonth()]}`;
+};
+const tm = (t) => hhmm(t).replace(/^0/, '');
+
+function lsGetStr(k, d) {
+  try {
+    return localStorage.getItem(k) ?? d;
+  } catch {
+    return d;
+  }
+}
+function lsSetStr(k, v) {
+  try {
+    localStorage.setItem(k, v);
+  } catch {
+    /* ignorieren */
+  }
+}
+
 function AbsencesPage() {
-  const { data, loading } = useApp();
-  const [filter, setFilter] = useState('all');
-  const items = (data?.absences || []).filter((a) => filter === 'all' || a.status === filter);
-  const order = ['all', 'open', 'unexcused', 'excused'];
+  const { data, loading, settings } = useApp();
+  const [range, setRangeRaw] = useState(() => lsGetStr('sp_abs_range', 'year'));
+  const [onlyUnexcused, setOnlyRaw] = useState(() => lsGetStr('sp_abs_unexc', '0') === '1');
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [rangeOpen, setRangeOpen] = useState(false);
+  const setRange = (v) => { setRangeRaw(v); lsSetStr('sp_abs_range', v); };
+  const setOnly = (v) => { setOnlyRaw(v); lsSetStr('sp_abs_unexc', v ? '1' : '0'); };
+
+  const sy = schoolYear(settings);
+  const today = ymd(new Date());
+  const from = range === 'year' ? sy.from : range === '4w' ? ymd(new Date(Date.now() - 28 * 86400000)) : null;
+  const to = range === 'year' ? sy.to : range === '4w' ? today : null;
+  const subtitle = from ? `${fmtDate(from)} - ${fmtDate(to)}` : 'Alle';
+
+  const items = (data?.absences || [])
+    .filter((a) => (!from || (a.date_to || a.date_from) >= from) && (!to || a.date_from <= to))
+    .filter((a) => !onlyUnexcused || a.status !== 'excused')
+    .sort((x, y) => y.date_from.localeCompare(x.date_from) || (y.start_time || '').localeCompare(x.start_time || ''));
+
+  if (filterOpen) {
+    return (
+      <Page white>
+        <TopBar className="" left={<BackButton onClick={() => setFilterOpen(false)} />} title="Filter" />
+        <div className="flist">
+          <button className="frow" onClick={() => setRangeOpen(!rangeOpen)}>
+            <span className="fl">Startzeitraum</span>
+            <span className="fv">{RANGES.find((r) => r[0] === range)?.[1]}</span>
+            <span className="chev"><IconChevronRight size={24} /></span>
+          </button>
+          {rangeOpen &&
+            RANGES.map(([v, label]) => (
+              <button key={v} className="frow sub" onClick={() => { setRange(v); setRangeOpen(false); }}>
+                <span className="fl">{label}</span>
+                {range === v && <span className="fcheck"><IconCheck size={22} sw={2} /></span>}
+              </button>
+            ))}
+          <label className="frow">
+            <span className="fl">Nicht entschuldigte</span>
+            <input type="checkbox" className="ios-switch" checked={onlyUnexcused} onChange={(e) => setOnly(e.target.checked)} />
+          </label>
+        </div>
+      </Page>
+    );
+  }
+
   return (
     <Page>
       <TopBar
         left={<BackButton />}
         title="Meine Abwesenheiten"
-        subtitle={filter === 'all' ? null : STATUS[filter]}
+        subtitle={subtitle}
         loading={loading}
-        right={<FilterButton active={filter !== 'all'} onClick={() => setFilter(order[(order.indexOf(filter) + 1) % order.length])} />}
+        right={<FilterButton active={range !== 'year' || onlyUnexcused} onClick={() => setFilterOpen(true)} />}
       />
+      <div style={{ height: 14 }} />
       {!data ? (
         <Skeleton />
       ) : items.length === 0 ? (
         <div className="empty">Keine Abwesenheiten</div>
       ) : (
         items.map((a) => (
-          <div key={a.id} className="ev-card" style={{ marginBottom: 12, marginTop: 4 }}>
-            <span className="ic"><IconAbwesenheit size={30} /></span>
-            <div className="lines">
-              <div>
-                {fmtDate(a.date_from)}
-                {a.date_to && a.date_to !== a.date_from ? ` – ${fmtDate(a.date_to)}` : ''}
+          <div key={a.id} className="abs-card">
+            <div className="d">
+              {shortDate(a.date_from)}
+              {a.date_to && a.date_to !== a.date_from ? ` - ${shortDate(a.date_to)}` : ''}
+            </div>
+            <div className="r">
+              <IconClock size={21} />
+              <span>{a.start_time ? `${tm(a.start_time)} - ${tm(a.end_time || a.start_time)}` : 'ganztägig'}</span>
+            </div>
+            {(a.reason || a.note) && (
+              <div className="r">
+                <IconInfo size={21} />
+                <span className="ell">{[a.reason, a.note].filter(Boolean).join(', ')}</span>
               </div>
-              {(a.start_time || a.end_time) && (
-                <div className="sm">
-                  {hhmm(a.start_time)} – {hhmm(a.end_time)}
-                </div>
-              )}
-              {a.reason && <div className="sm">{a.reason}</div>}
-              <span className={'status-pill ' + a.status}>{STATUS[a.status]}</span>
-              {a.note && <div className="sm">{a.note}</div>}
+            )}
+            <div className={'r st ' + a.status}>
+              {a.status === 'excused' ? <IconCheckCircle size={21} /> : a.status === 'unexcused' ? <IconXCircle size={21} /> : <IconClock size={21} />}
+              <span>{STATUS[a.status]}</span>
             </div>
           </div>
         ))

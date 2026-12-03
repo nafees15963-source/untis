@@ -125,6 +125,14 @@ export default function SettingsSection() {
             <label className="fl">Server-Version (Über)</label>
             <input className="inp" value={s.server_version || ''} onChange={(e) => set('server_version', e.target.value)} />
           </div>
+          <div>
+            <label className="fl">Schuljahr Beginn (Abwesenheiten)</label>
+            <input className="inp" type="date" value={s.school_year_start || ''} onChange={(e) => set('school_year_start', e.target.value || null)} />
+          </div>
+          <div>
+            <label className="fl">Schuljahr Ende</label>
+            <input className="inp" type="date" value={s.school_year_end || ''} onChange={(e) => set('school_year_end', e.target.value || null)} />
+          </div>
         </div>
       </div>
 

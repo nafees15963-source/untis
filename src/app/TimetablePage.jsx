@@ -37,32 +37,39 @@ function schoolDaysFrom(start, n) {
   return out;
 }
 
-function layoutLanes(items) {
-  const res = items.map((l) => ({ l, lane: 0, lanes: 1 }));
+function stripPriority(l) {
+  const t = l.change?.type;
+  if (t === 'cancel') return 0;
+  if (t && t !== 'none') return 3;
+  if (l.exam) return 2;
+  return 1;
+}
+
+/** Überlappende Stunden wie im Original: eine Hauptstunde breit, die übrigen als schmale Streifen mit Zahl */
+function layoutCollapsed(items) {
+  const out = [];
   let group = [];
   let groupEnd = -1;
   const flush = () => {
-    const lanesEnd = [];
-    group.forEach((g) => {
-      let lane = lanesEnd.findIndex((end) => end <= g.l.s);
-      if (lane === -1) {
-        lane = lanesEnd.length;
-        lanesEnd.push(g.l.e);
-      } else lanesEnd[lane] = g.l.e;
-      g.lane = lane;
-    });
-    group.forEach((g) => (g.lanes = lanesEnd.length));
+    if (!group.length) return;
+    if (group.length === 1) out.push({ l: group[0], strip: false, strips: 0 });
+    else {
+      const main = [...group].sort((a, b) => stripPriority(b) - stripPriority(a) || a.s - b.s)[0];
+      const rest = group.filter((g) => g !== main);
+      out.push({ l: main, strip: false, strips: rest.length });
+      rest.forEach((g, i) => out.push({ l: g, strip: true, idx: i, strips: rest.length }));
+    }
     group = [];
   };
-  res.forEach((r) => {
-    if (r.l.s >= groupEnd) {
+  items.forEach((l) => {
+    if (l.s >= groupEnd) {
       flush();
-      groupEnd = r.l.e;
-    } else groupEnd = Math.max(groupEnd, r.l.e);
-    group.push(r);
+      groupEnd = l.e;
+    } else groupEnd = Math.max(groupEnd, l.e);
+    group.push(l);
   });
   flush();
-  return res;
+  return out;
 }
 
 export default function TimetablePage() {
@@ -217,7 +224,9 @@ export default function TimetablePage() {
               const dayEvents = showCal
                 ? events.filter((c) => c.kind !== 'holiday' && inRange(ds, c.date_from, c.date_to || c.date_from))
                 : [];
-              const items = data ? layoutLanes(lessonsForDate(data, d)) : [];
+              const items = data ? layoutCollapsed(lessonsForDate(data, d)) : [];
+              const isPastDay = ds < todayStr;
+              const isToday = ds === todayStr;
               return (
                 <div key={ds} className="tt-col">
                   {holiday && (
@@ -230,20 +239,43 @@ export default function TimetablePage() {
                       {ev.title}
                     </div>
                   ))}
-                  {items.map(({ l, lane, lanes }) => (
-                    <LessonCard
-                      key={l.id}
-                      l={l}
-                      style={{
-                        top: y(l.s) + 1,
-                        height: (l.e - l.s) * PX - 2,
-                        left: `calc(${(lane / lanes) * 100}% + 1.5px)`,
-                        width: `calc(${100 / lanes}% - 3px)`,
-                        right: 'auto',
-                      }}
-                      onClick={() => openSheet('lesson', { lesson: l })}
-                    />
-                  ))}
+                  {items.map(({ l, strip, idx, strips }) => {
+                    const past = isPastDay || (isToday && l.e <= nm);
+                    const STRIP = 21;
+                    if (strip) {
+                      return (
+                        <div
+                          key={l.id}
+                          role="button"
+                          tabIndex={0}
+                          className={'lesson-strip' + (l.change?.type === 'cancel' ? ' cancel' : '') + (past ? ' past' : '')}
+                          style={{
+                            top: y(l.s) + 1,
+                            height: (l.e - l.s) * PX - 2,
+                            right: 1.5 + (strips - 1 - idx) * (STRIP + 2),
+                            width: STRIP,
+                          }}
+                          onClick={() => openSheet('lesson', { lesson: l })}
+                        >
+                          1
+                        </div>
+                      );
+                    }
+                    return (
+                      <LessonCard
+                        key={l.id}
+                        l={l}
+                        past={past}
+                        style={{
+                          top: y(l.s) + 1,
+                          height: (l.e - l.s) * PX - 2,
+                          left: 1.5,
+                          right: 1.5 + strips * (STRIP + 2),
+                        }}
+                        onClick={() => openSheet('lesson', { lesson: l })}
+                      />
+                    );
+                  })}
                 </div>
               );
             })}
@@ -374,7 +406,7 @@ export default function TimetablePage() {
   );
 }
 
-export function LessonCard({ l, style, onClick }) {
+export function LessonCard({ l, style, onClick, past }) {
   const c = l.change;
   const type = c?.type;
   const isExam = type === 'exam' || (!!l.exam && type !== 'cancel');
@@ -395,10 +427,10 @@ export function LessonCard({ l, style, onClick }) {
     teacher = <span className="new-mark">{l.newTeacher.short}</span>;
   }
   let room = l.room?.short;
-  if (l.newRoom) room = <span className="room-mark">{l.newRoom.short}</span>;
+  if (l.newRoom) room = <span className="new-mark">{l.newRoom.short}</span>;
 
   return (
-    <div role="button" tabIndex={0} className={'lesson ' + cls} style={style} onClick={onClick}>
+    <div role="button" tabIndex={0} className={'lesson ' + cls + (past ? ' past' : '')} style={style} onClick={onClick}>
       <span className="stripe" style={{ background: l.subject?.color || '#9aa3ad' }} />
       <div className="ln sub">{l.subject?.short || l.title || '—'}</div>
       {teacher && <div className="ln">{teacher}</div>}

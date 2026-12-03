@@ -512,3 +512,91 @@ a { color: inherit; }
 .login-search { display: flex; align-items: center; gap: 10px; margin: 10px 16px 0; padding: 0 14px; height: 48px; border-radius: 14px; background: var(--surface); box-shadow: var(--shadow-card); color: var(--text-2); }
 .login-search input { flex: 1; border: 0; outline: 0; background: transparent; font-size: 17px; color: var(--text); font-family: inherit; }
 .link-btn { color: var(--orange); font-size: inherit; text-decoration: underline; }
+
+/* ---------- Stundenplan-Feinschliff (wie Original) ---------- */
+:root {
+  --mark-bg: #2e7d5f;
+  --mark-fg: #ffffff;
+  --sub-fill: #e7f6ee;
+  --sub-border: #2f8f6c;
+  --past-fill: #f1f2f4;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --mark-bg: #2fd3a5;
+    --mark-fg: #0d2b23;
+    --sub-fill: #2c343c;
+    --sub-border: #1aa68a;
+    --past-fill: #252b31;
+  }
+}
+.lesson .strike-mark, .lesson .new-mark {
+  background: var(--mark-bg); color: var(--mark-fg); padding: 0 3px; border-radius: 3px;
+}
+.lesson .strike-mark { text-decoration: line-through; }
+.lesson.sub { background: var(--sub-fill); box-shadow: 0 0 0 2.5px var(--sub-border) inset, 0 1px 2px rgba(0,0,0,.14); }
+.lesson.info { background: var(--info-fill); }
+
+/* vergangene Stunden: leicht ausgegraut, ohne farbigen Rahmen */
+.lesson.past { background: var(--past-fill); box-shadow: 0 1px 2px rgba(0,0,0,.10); }
+.lesson.past .stripe { opacity: .55; }
+.lesson.past.info { background: var(--info-fill); }
+.lesson.past.sub { background: var(--sub-fill); }
+.lesson.past.cancel { background: var(--cancel-bg); box-shadow: none; }
+@media (prefers-color-scheme: dark) {
+  .lesson.past.info { background: #2f3236; }
+  .lesson.past.sub { background: #263a33; }
+}
+
+/* weitere Stunde zur selben Zeit: schmaler Streifen mit Anzahl */
+.lesson-strip {
+  position: absolute; z-index: 2; border-radius: 5px; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--lesson-bg); color: var(--lesson-text); font-size: 15px;
+  box-shadow: 0 1px 2px rgba(0,0,0,.16);
+}
+.lesson-strip.past { background: var(--past-fill); }
+.lesson-strip.cancel { background: #c8233c; color: #fff; }
+
+/* ---------- Meine Abwesenheiten ---------- */
+.abs-card {
+  background: var(--surface); border-radius: 8px; box-shadow: var(--shadow-card);
+  margin: 0 16px 18px; padding: 18px 18px 16px;
+}
+.abs-card .d { font-size: 22px; color: var(--text); margin-bottom: 8px; }
+.abs-card .r { display: flex; align-items: center; gap: 9px; font-size: 17px; color: var(--text-2); margin-top: 6px; }
+.abs-card .r svg { flex-shrink: 0; color: #8a96a2; }
+.abs-card .r .ell { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.abs-card .r.st.excused svg { color: #2a8a5e; }
+.abs-card .r.st.unexcused svg { color: #d93025; }
+.abs-card .r.st.open svg { color: #c8900f; }
+
+/* Filter-Seite */
+.flist { margin: 0 16px; }
+.frow {
+  display: flex; align-items: center; width: 100%; min-height: 76px; text-align: left;
+  border-bottom: 1px solid var(--sep); gap: 10px; color: var(--text); cursor: pointer;
+}
+.flist .frow:first-child { border-top: 1px solid var(--sep); }
+.frow .fl { flex: 1; font-size: 19px; }
+.frow .fv { font-size: 16px; color: var(--text-2); }
+.frow .chev { color: var(--text-2); display: flex; }
+.frow.sub { min-height: 56px; padding-left: 18px; }
+.frow.sub .fl { font-size: 17px; color: var(--text-2); }
+.frow .fcheck { color: var(--orange); display: flex; }
+.ios-switch {
+  -webkit-appearance: none; appearance: none; width: 66px; height: 40px; border-radius: 20px;
+  background: #e3e4e6; position: relative; cursor: pointer; transition: background .25s; flex-shrink: 0;
+  box-shadow: inset 0 0 0 1.5px rgba(0,0,0,.08); margin: 0;
+}
+.ios-switch::after {
+  content: ''; position: absolute; top: 3px; left: 3px; width: 34px; height: 34px; border-radius: 50%;
+  background: #fff; box-shadow: 0 2px 6px rgba(0,0,0,.2); transition: transform .25s;
+}
+.ios-switch:checked { background: #34c759; }
+.ios-switch:checked::after { transform: translateX(26px); }
+@media (prefers-color-scheme: dark) { .ios-switch { background: #39393d; } }
+
+/* Jede Seite ist eine eigene Ebene: Kopfzeilen der Startseite liegen nie über Unterseiten */
+.page { isolation: isolate; }
+.slide-in { z-index: 30; }

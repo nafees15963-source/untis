@@ -321,3 +321,22 @@ export const LINK_ICONS = {
   calendar: IconAbwesenheit,
   doc: IconDoc,
 };
+
+export const IconClock = (p) => (
+  <S {...p}>
+    <circle cx="12" cy="12" r="9.3" />
+    <path d="M12 6.8V12l3.3 3.3" />
+  </S>
+);
+export const IconCheckCircle = (p) => (
+  <S {...p}>
+    <circle cx="12" cy="12" r="9.3" />
+    <path d="m7.8 12.3 2.9 2.9 5.5-6" />
+  </S>
+);
+export const IconXCircle = (p) => (
+  <S {...p}>
+    <circle cx="12" cy="12" r="9.3" />
+    <path d="m8.8 8.8 6.4 6.4m0-6.4-6.4 6.4" />
+  </S>
+);
