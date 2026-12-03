@@ -207,6 +207,7 @@ a { color: inherit; }
 .today-card .head { font-size: 15px; font-weight: 600; color: #5f7287; }
 .today-card .head .bar { color: #c8cfd6; margin: 0 4px; font-weight: 400; }
 .today-card .tc-lesson { display: flex; margin-top: 6px; }
+.today-card .tc-lesson + .tc-lesson { margin-top: 10px; }
 .today-card .tc-lesson .stripe { width: 4px; border-radius: 3px; margin-right: 7px; }
 .today-card .tc-lesson .txt { flex: 1; font-size: 15.5px; line-height: 1.3; color: var(--text); }
 .today-card .tc-lesson .txt b { font-weight: 600; }

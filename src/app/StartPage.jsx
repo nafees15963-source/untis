@@ -41,8 +41,10 @@ export default function StartPage() {
 
   const lessonsToday = data ? lessonsForDate(data, today) : [];
   const nm = nowMin(now);
-  const current =
-    lessonsToday.find((l) => l.s <= nm && l.e > nm) || lessonsToday.find((l) => l.s > nm) || null;
+  // Wie im Original: aktuelle + nächste Stunde, restliche Stunden des Tages als Farbpillen
+  const remaining = lessonsToday.filter((l) => l.e > nm);
+  const shown = remaining.slice(0, 2);
+  const restToday = remaining.slice(2);
 
   let next = addDays(today, 1);
   const tomorrowIsSchoolDay = !isWeekend(next);
@@ -86,40 +88,33 @@ export default function StartPage() {
           <div className="head">
             Heute<span className="bar">|</span>Mein Stundenplan
           </div>
-          {current ? (
-            <div className="tc-lesson">
-              <div className="stripe" style={{ background: current.subject?.color || '#999' }} />
-              <div className={'txt' + (current.change?.type === 'cancel' ? ' cancelled-txt' : '')}>
-                <b>{current.subject?.short || current.title}</b>
-                <br />
-                {current.newTeacher?.short || current.teacher?.short}
-                <br />
-                {current.newRoom?.short || current.room?.short}
+          {shown.length ? (
+            shown.map((l) => (
+              <div key={l.id} className="tc-lesson">
+                <div className="stripe" style={{ background: l.subject?.color || '#999' }} />
+                <div className={'txt' + (l.change?.type === 'cancel' ? ' cancelled-txt' : '')}>
+                  <b>{l.subject?.short || l.title}</b>
+                  <br />
+                  {l.newTeacher?.short || l.teacher?.short}
+                  <br />
+                  {l.newRoom?.short || l.room?.short}
+                </div>
+                <div className="times">
+                  <span>{hhmm(l.start_time)}</span>
+                  <span>{hhmm(l.end_time)}</span>
+                </div>
               </div>
-              <div className="times">
-                <span>{hhmm(current.start_time)}</span>
-                <span>{hhmm(current.end_time)}</span>
-              </div>
-            </div>
+            ))
           ) : (
             <div className="none">{lessonsToday.length ? 'Keine weiteren Stunden' : 'Keine Stunden'}</div>
           )}
-          <div className="tomorrow">Morgen</div>
-          {lessonsTomorrow.length ? (
-            <div className="pills">
-              {lessonsTomorrow.map((l) => (
-                <span
-                  key={l.id}
-                  className="pill"
-                  style={{
-                    background: l.change?.type === 'cancel' ? '#d4d6da' : l.subject?.color || '#999',
-                  }}
-                />
-              ))}
-              <span className="more">+{lessonsTomorrow.length} Stunden</span>
-            </div>
+          {restToday.length > 0 ? (
+            <Pills list={restToday} />
           ) : (
-            <div className="none">Keine Stunden</div>
+            <>
+              <div className="tomorrow">Morgen</div>
+              {lessonsTomorrow.length ? <Pills list={lessonsTomorrow} /> : <div className="none">Keine Stunden</div>}
+            </>
           )}
         </div>
       </button>
@@ -154,6 +149,21 @@ export default function StartPage() {
           })}
         </div>
       )}
+    </div>
+  );
+}
+
+function Pills({ list }) {
+  return (
+    <div className="pills">
+      {list.map((l) => (
+        <span
+          key={l.id}
+          className="pill"
+          style={{ background: l.change?.type === 'cancel' ? '#d4d6da' : l.subject?.color || '#999' }}
+        />
+      ))}
+      <span className="more">+{list.length} Stunden</span>
     </div>
   );
 }
