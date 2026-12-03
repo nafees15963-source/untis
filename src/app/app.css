@@ -620,3 +620,30 @@ a { color: inherit; }
 .tt-days .day .d { font-size: 17px; }
 .tt-days { padding-bottom: 6px; }
 .tt-name { font-size: 19px; }
+
+/* ---------- Vergangen dunkler, kommend/aktuell heller (wie Original) ---------- */
+:root { --past-fill: #eaecef; }
+.lesson.past { color: #2a2f35; }
+@media (prefers-color-scheme: dark) {
+  :root { --lesson-bg: #5d6b78; --past-fill: #2b333b; --lesson-text: #ffffff; }
+  .lesson { color: #fff; }
+  .lesson.past { color: #e4e7ea; }
+  .lesson .stripe { filter: none; }
+  .lesson.past .stripe { filter: brightness(.7) saturate(.85); opacity: 1; }
+
+  /* Prüfung / Info */
+  .lesson.info { background: #6b3014; box-shadow: 0 0 0 2.5px #f0a830 inset; }
+  .lesson.past.info { background: var(--past-fill); box-shadow: 0 0 0 2.5px #c98b2a inset; }
+  /* Vertretung */
+  .lesson.sub { background: #1f5040; box-shadow: 0 0 0 2.5px #3fd4a5 inset; }
+  .lesson.past.sub { background: var(--past-fill); box-shadow: 0 0 0 2.5px #1aa68a inset; }
+  /* Entfall */
+  .lesson.cancel, .lesson.past.cancel { background: var(--past-fill); box-shadow: 0 0 0 2.5px #e0245e inset; }
+
+  /* ⋮ als kleines dunkles Kästchen auf hellen Karten */
+  .lesson:not(.past) .corner:not(:has(.ibadge)) { background: #2b3138; border-radius: 4px; padding: 3px 1px; color: #cfd5db; }
+  .lesson .ibadge { background: #a3acb6; color: #2b333b; }
+
+  .lesson-strip { background: var(--past-fill); color: #fff; }
+  .lesson-strip.cancel { background: #e0365a; }
+}
